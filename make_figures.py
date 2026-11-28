@@ -1,4 +1,4 @@
-"""Draw the three figures of the paper.
+"""Draw the three figures of the paper at their printed size (one column, 3.5 in wide; text 6.5-8 pt).
   python make_figures.py        # writes figures/fig_workflow.png (Fig. 1), fig_tradeoff.png (Fig. 2), fig_trajectory.png (Fig. 3)
 Fig. 2 reads results/summary.json (run summarize.py first if you re-ran the study); Figs. 1 and 3 are drawn directly."""
 import os, json
@@ -8,38 +8,6 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
 import cbkt_sim as s
 plt.rcParams.update({'font.family':'DejaVu Sans','font.size':8})
-
-# ---------- trajectory figure
-C,R,TL,ty,tr,te=s.generate(42,*s.SCEN['moderate'])
-PG,PS,PT,PL0=s.fit_em(C[tr])
-std=s.run(C[te],None,PG,PS,PT,PL0); cb=s.run(C[te],R[te]/5.0,PG,PS,PT,PL0)
-Ct,Rt,TLt,tyt=C[te],R[te],TL[te],ty[te]
-gain=np.abs(std-TLt).mean(1)-np.abs(cb-TLt).mean(1)
-mastered=TLt.any(1); m=np.where(mastered,TLt.argmax(1)+1,0)
-names=['Calibrated','Overconfident','Underconfident']; picks=[]
-for k in range(3):
-    ids=np.where((tyt==k)&mastered&(m>=4)&(m<=9))[0]       # learners who mastered mid-session
-    med=np.sort(gain[ids])[len(ids)//2]                     # median gain among them
-    picks.append(ids[np.argmin(np.abs(gain[ids]-med))])
-fig,axs=plt.subplots(1,3,figsize=(7.1,2.3),sharey=True)
-x=np.arange(1,s.T_OPP+1)
-for ax,k,i in zip(axs,range(3),picks):
-    ax.step(x,TLt[i],where='mid',color='#999999',lw=3,alpha=.6,label='True mastery (0/1)')
-    ax.plot(x,std[i],'o-',color='#555555',ms=3,lw=1.2,label='stdBKT')
-    ax.plot(x,cb[i],'s--',color='black',ms=3,lw=1.2,label='cBKT')
-    ax.axhline(.85,color='gray',ls=':',lw=.8)
-    for t in range(s.T_OPP):
-        ax.text(x[t],-0.13,('✓' if Ct[i,t] else '✗')+'\n'+str(Rt[i,t]),ha='center',va='top',fontsize=6.2,
-                color='black' if Ct[i,t] else '#333333',linespacing=.95)
-    ax.set_title(f'({"abc"[k]}) {names[k]} learner',fontsize=8.5); ax.set_xlim(.5,15.5); ax.set_ylim(-0.03,1.05)
-    ax.set_xticks([1,5,10,15]); ax.grid(alpha=.25)
-    ax.text(.6,.865,'τ = 0.85',fontsize=6.5,color='#555555',va='bottom')
-    ax.set_xticks([])
-axs[0].set_ylabel('Mastery estimate'); axs[1].set_xlabel('Practice opportunity 1–15  (✓/✗ = answer; number = rating 1–5)',labelpad=22)
-h,l=axs[0].get_legend_handles_labels(); fig.legend(h,l,loc='upper center',ncol=3,fontsize=7,frameon=False,bbox_to_anchor=(.55,1.0))
-fig.subplots_adjust(left=.07,right=.995,top=.8,bottom=.3,wspace=.06)
-fig.savefig('figures/fig_trajectory.png',dpi=300,bbox_inches='tight',pad_inches=.03)
-for k,i in zip(names,picks): print(k,'test idx',i,'mastered at',m[i],'gain MAE',round(gain[i],3))
 
 # ---------- workflow figure (one column)
 fig,ax=plt.subplots(figsize=(3.45,3.0)); ax.set_xlim(0,10); ax.set_ylim(0,10); ax.axis('off')
@@ -62,18 +30,52 @@ arr(LX+LW,ys[3]+H/2,RX,ys[3]+H/2)
 ax.text(LX+LW/2,ys[4]+H/2,'yes: advance\nno: next item',ha='center',va='center',fontsize=6.4)
 fig.subplots_adjust(0,0,1,1); fig.savefig('figures/fig_workflow.png',dpi=300,bbox_inches='tight',pad_inches=.03)
 
-# ---------- trade-off curves (Fig. 2)
-plt.rcParams.update({'font.family': plt.rcParamsDefault['font.family'], 'font.size': plt.rcParamsDefault['font.size']})
-S = json.load(open('results/summary.json'))
-fig, ax = plt.subplots(1, 2, figsize=(16.285, 6.68), dpi=200, sharey=True)
-for a_, (k, t) in zip(ax, (('moderate', '(a) Moderate miscalibration'), ('severe', '(b) Severe miscalibration'))):
-    X = S[k]
-    for m, lab, st, mk, c in (('std', 'stdBKT', '-', 'o', '#555555'), ('cb', 'cBKT', '--', 's', 'black')):
-        a_.plot(X[m]['over'], 100 * np.array(X[m]['under']), st, marker=mk, ms=5, lw=2.4, color=c, label=lab)
-    a_.axhline(5, color='gray', ls=':', lw=1.3); a_.set_title(t, fontsize=17)
-    a_.set_xlim(0, 6); a_.set_ylim(0, 45); a_.grid(alpha=.3); a_.tick_params(labelsize=14)
-    a_.set_xlabel('Over-practice\n(mean unnecessary items)', fontsize=16)
-ax[0].set_ylabel('Under-practice rate\n(% learners advanced early)', fontsize=16)
-ax[0].text(4.4, 5.8, '5% tolerance', color='#555', fontsize=13); ax[0].legend(fontsize=15, loc='upper right')
-plt.tight_layout(); plt.savefig('figures/fig_tradeoff.png')
+
+# ---------- Figs. 2 and 3
+plt.rcParams.update({'font.family':'DejaVu Sans','font.size':7.5,'axes.titlesize':8,'axes.labelsize':7.5,
+                     'xtick.labelsize':7,'ytick.labelsize':7,'legend.fontsize':7})
+W=3.5
+# ---- Fig. 2: trade-off curves, one column
+S=json.load(open('results/summary.json'))
+fig,ax=plt.subplots(1,2,figsize=(W,2.1),sharey=True)
+for a_,(k,t) in zip(ax,(('moderate','(a) Moderate'),('severe','(b) Severe'))):
+    X=S[k]
+    for m,lab,st,mk,c in (('std','stdBKT','-','o','#555555'),('cb','cBKT','--','s','black')):
+        a_.plot(X[m]['over'],100*np.array(X[m]['under']),st,marker=mk,ms=2.2,lw=1.0,color=c,label=lab)
+    a_.axhline(5,color='gray',ls=':',lw=.8); a_.set_title(t)
+    a_.set_xlim(0,6); a_.set_ylim(0,45); a_.grid(alpha=.3,lw=.5); a_.set_xticks([0,2,4,6])
+    a_.set_xlabel('Over-practice (items)')
+ax[0].set_ylabel('Under-practice (%)')
+ax[0].text(3.9,6.2,'5% tolerance',color='#444',fontsize=6.5); ax[0].legend(loc='upper right',frameon=False,handlelength=2.2)
+fig.subplots_adjust(left=.13,right=.99,top=.89,bottom=.2,wspace=.08)
+fig.savefig('figures/fig_tradeoff.png',dpi=600)
+# ---- Fig. 3: three learners stacked, one column
+C,R,TL,ty,tr,te=s.generate(42,*s.SCEN['moderate'])
+PG,PS,PT,PL0=s.fit_em(C[tr])
+std=s.run(C[te],None,PG,PS,PT,PL0); cb=s.run(C[te],R[te]/5.0,PG,PS,PT,PL0)
+Ct,Rt,TLt,tyt=C[te],R[te],TL[te],ty[te]
+gain=np.abs(std-TLt).mean(1)-np.abs(cb-TLt).mean(1)
+mastered=TLt.any(1); m=np.where(mastered,TLt.argmax(1)+1,0)
+names=['Calibrated','Overconfident','Underconfident']; picks=[]
+for k in range(3):
+    ids=np.where((tyt==k)&mastered&(m>=4)&(m<=9))[0]
+    med=np.sort(gain[ids])[len(ids)//2]; picks.append(ids[np.argmin(np.abs(gain[ids]-med))])
+fig,axs=plt.subplots(3,1,figsize=(W,3.3),sharex=True)
+x=np.arange(1,s.T_OPP+1)
+for ax,k,i in zip(axs,range(3),picks):
+    ax.step(x,TLt[i],where='mid',color='#999999',lw=2.2,alpha=.6,label='True mastery')
+    ax.plot(x,std[i],'o-',color='#555555',ms=2.2,lw=.9,label='stdBKT')
+    ax.plot(x,cb[i],'s--',color='black',ms=2.2,lw=.9,label='cBKT')
+    ax.axhline(.85,color='gray',ls=':',lw=.7)
+    for t in range(s.T_OPP):
+        ax.text(x[t],-0.12,('✓' if Ct[i,t] else '✗')+str(Rt[i,t]),ha='center',va='top',fontsize=6.5,color='black')
+    ax.set_title(f'({"abc"[k]}) {names[k]} learner',fontsize=7.5,loc='left',pad=2)
+    ax.text(15.4,.82,'τ = 0.85',fontsize=6.5,color='#444',va='top',ha='right')
+    ax.set_xlim(.5,15.5); ax.set_ylim(-0.03,1.06); ax.set_yticks([0,.5,1]); ax.grid(alpha=.25,lw=.5,axis='y')
+    ax.set_xticks([]); ax.set_ylabel('Estimate')
+axs[0].legend(loc='upper center',bbox_to_anchor=(.5,1.6),ncol=3,frameon=False,handlelength=2.2)
+axs[2].set_xlabel('Practice opportunity 1–15 (✓/✗ = answer, digit = rating)',labelpad=12)
+fig.subplots_adjust(left=.13,right=.99,top=.875,bottom=.115,hspace=.62)
+fig.savefig('figures/fig_trajectory.png',dpi=600)
+for k,i in zip(names,picks): print(k,'idx',i,'mastered at',m[i])
 print('wrote figures/fig_workflow.png, fig_tradeoff.png, fig_trajectory.png')
